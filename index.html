@@ -734,6 +734,7 @@ const STOCK_GROUPS = [
     { name:"NVIDIA",            tv:"NASDAQ:NVDA",  ex:"Nasdaq", cur:"USD" },
     { name:"Alphabet (Google)", tv:"NASDAQ:GOOGL", ex:"Nasdaq", cur:"USD" },
     { name:"Apple",             tv:"NASDAQ:AAPL",  ex:"Nasdaq", cur:"USD" },
+    { name:"Anthropic",         tv:"NASDAQ:ANT",   ex:"Nasdaq", cur:"USD" },
   ]},
 ];
 const STOCKS = STOCK_GROUPS.flatMap(g => g.stocks.map(st => ({...st, tz:g.tz})));
@@ -814,7 +815,7 @@ async function loadStockStats(){
       const today = dfmt.format(new Date());
       const isToday = barDay && barDay === today;
       const dayLabel = d.time ? new Intl.DateTimeFormat('en-GB',{timeZone:st.tz,weekday:'short',day:'numeric',month:'short'}).format(new Date(d.time*1000)) : '';
-      set('when', isToday ? 'Today' : `Last trading day · ${dayLabel}`);
+      set('when', isToday ? 'Today' : d.time ? `Last trading day · ${dayLabel}` : (d.close!=null ? 'Quote' : 'No quote yet'));
       const chEl = card.querySelector('[data-f="chg"]');
       if (d.change!=null){
         const sign = d.change>0 ? '+' : d.change<0 ? '−' : '';
