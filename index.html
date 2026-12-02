@@ -760,7 +760,7 @@ function buildStocksSection(){
     <label>Alert at ±3 % <input type="checkbox" id="alarm3"></label>
     <label>Alert at ±5 % <input type="checkbox" id="alarm5"></label>
     <label>Sound <input type="checkbox" id="alarmSound"></label>
-    <p class="hint">Alerts fire only while this start page is open in a browser tab, and at most once per stock, direction and level per trading day. Quotes are delayed by about 15 minutes.</p>
+    <p class="hint">Alerts fire only while this start page is open in a browser tab. Once a level has been alerted — or was already reached when you opened the page — that level and any lower level in the same direction will not alert again the same trading day, even if the price drops and crosses it again. The next alert is at 5 %, or at 3 % in the opposite direction. Quotes are delayed by about 15 minutes.</p>
   </div>`;
   for (const g of STOCK_GROUPS){
     h += `<div class="sgroup" data-market="${g.cls}"><h3 class="sgt">${esc(g.title)}</h3><div class="stocks ${g.cls}">`;
@@ -858,6 +858,7 @@ const alarmCfg = Object.assign({ t3:true, t5:true, sound:false }, (()=>{ try{ re
 const saveAlarmCfg = () => { try{ localStorage.setItem(ALARM_NS+'varsel-innst', JSON.stringify(alarmCfg)); }catch(e){} };
 function firedLoad(){ try{ return JSON.parse(localStorage.getItem(ALARM_NS+'varsel-logg')) || {}; }catch(e){ return {}; } }
 function firedSave(o){ const days = Object.keys(o).sort().slice(-5); const k = {}; days.forEach(d=>k[d]=o[d]); try{ localStorage.setItem(ALARM_NS+'varsel-logg', JSON.stringify(k)); }catch(e){} }
+const alarmSeeded = {};   // first quote this page load: seed already-crossed levels, do not fire
 let audioCtx = null;
 function unlockAudio(){ try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); if (audioCtx.state==='suspended') audioCtx.resume(); }catch(e){} }
 function beep(strong){
@@ -903,6 +904,17 @@ function checkAlarm(st, d, isToday, barDay, card, cur){
   const dir = up ? 'opp' : 'ned';
   const log = firedLoad(); const day = log[barDay] = log[barDay] || [];
   const k3 = `${st.tv}:${dir}:3`, k5 = `${st.tv}:${dir}:5`;
+  // First quote this page load: remember already-crossed levels, but do not
+  // fire. Otherwise opening the page would alert for levels already reached.
+  // ?testalarm= stays immediate so the test hook still works.
+  const seedKey = `${barDay}:${st.tv}`;
+  if (!ALARM_TEST && !alarmSeeded[seedKey]) {
+    alarmSeeded[seedKey] = true;
+    if (want === 5) { if (!day.includes(k5)) day.push(k5); if (!day.includes(k3)) day.push(k3); }
+    else if (!day.includes(k3) && !day.includes(k5)) day.push(k3);
+    firedSave(log);
+    return;
+  }
   if (want === 5 ? day.includes(k5) : (day.includes(k3) || day.includes(k5))) return;
   day.push(want===5 ? k5 : k3); if (want===5 && !day.includes(k3)) day.push(k3);   // 5 % rett på: bare 5 %-varsel, og 3 % regnes som brukt
   firedSave(log);
