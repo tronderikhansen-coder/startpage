@@ -857,8 +857,35 @@ const ALARM_NS = ALARM_TEST ? 'startside-test-' : 'startside-';           // tes
 const alarmCfg = Object.assign({ t3:true, t5:true, sound:false }, (()=>{ try{ return JSON.parse(localStorage.getItem(ALARM_NS+'varsel-innst')) || {}; }catch(e){ return {}; } })());
 const saveAlarmCfg = () => { try{ localStorage.setItem(ALARM_NS+'varsel-innst', JSON.stringify(alarmCfg)); }catch(e){} };
 function firedLoad(){ try{ return JSON.parse(localStorage.getItem(ALARM_NS+'varsel-logg')) || {}; }catch(e){ return {}; } }
-function firedSave(o){ const days = Object.keys(o).sort().slice(-5); const k = {}; days.forEach(d=>k[d]=o[d]); try{ localStorage.setItem(ALARM_NS+'varsel-logg', JSON.stringify(k)); }catch(e){} }
-const alarmSeeded = {};   // first quote this page load: seed already-crossed levels, do not fire
+/* Day keys are stored as ISO YYYY-MM-DD so they sort chronologically. Older logs used
+   en-GB DD/MM/YYYY, which sorts by day-of-month: "30/11/2026" > "08/12/2026", so keeping
+   the last 5 sorted keys dropped today's December entries and the dedupe was lost. */
+function isoDay(s){ const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(s||'')); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(s||''); }
+function firedSave(o){
+  const merged = {};
+  for (const [d, arr] of Object.entries(o)){ const k = isoDay(d); merged[k] = [...new Set([...(merged[k]||[]), ...(Array.isArray(arr)?arr:[])])]; }
+  const days = Object.keys(merged).sort().slice(-5); const k = {}; days.forEach(d=>k[d]=merged[d]);
+  for (const d in firedMem) k[d] = [...new Set([...(k[d]||[]), ...firedMem[d]])];   // never lose what this page load recorded
+  try{ localStorage.setItem(ALARM_NS+'varsel-logg', JSON.stringify(k)); }catch(e){}
+  return k;
+}
+const firedMem = {};      // in-memory copy of the dedupe log for this page load (works even if localStorage is blocked)
+const alarmSeeded = {};   // first quote this page load per ticker/day: levels already reached are recorded, not alerted
+function dayLog(day){
+  const stored = firedLoad(); const out = [];
+  for (const [d, arr] of Object.entries(stored)) if (isoDay(d) === day && Array.isArray(arr)) out.push(...arr);
+  out.push(...(firedMem[day]||[]));
+  return [...new Set(out)];
+}
+function markFired(day, keys){
+  firedMem[day] = [...new Set([...(firedMem[day]||[]), ...keys])];
+  const log = firedLoad(); const k = isoDay(day);
+  const cur = [];
+  for (const [d, arr] of Object.entries(log)) if (isoDay(d) === k && Array.isArray(arr)) cur.push(...arr);
+  for (const d of Object.keys(log)) if (isoDay(d) === k) delete log[d];
+  log[k] = [...new Set([...cur, ...keys])];
+  firedSave(log);
+}
 let audioCtx = null;
 function unlockAudio(){ try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); if (audioCtx.state==='suspended') audioCtx.resume(); }catch(e){} }
 function beep(strong){
@@ -873,18 +900,28 @@ function beep(strong){
     });
   }catch(e){}
 }
-function toast(title, msg, color){
+function toast(title, msg, color, ticker){
   let box = document.querySelector('.toasts');
   if (!box){ box = document.createElement('div'); box.className='toasts'; box.setAttribute('role','status'); box.setAttribute('aria-live','polite'); document.body.appendChild(box); }
-  const t = document.createElement('div'); t.className='toast'; t.style.setProperty('--tc', color);
-  t.innerHTML = `<div><b>${esc(title)}</b>${esc(msg)}</div><button type="button" aria-label="Close">×</button>`;
-  t.querySelector('button').onclick = e=>{ e.stopPropagation(); t.remove(); };
-  box.appendChild(t);
-  t.title = 'Click to dismiss';
-  t.onclick = ()=>t.remove();
+  // One visible toast per stock: if this ticker already has a toast on screen, update it instead of stacking another.
+  let t = ticker ? box.querySelector(`.toast[data-ticker="${CSS.escape(ticker)}"]`) : null;
+  if (t){
+    t.style.setProperty('--tc', color);
+    t.querySelector('b').textContent = title;
+    t.querySelector('span').textContent = msg;
+  } else {
+    t = document.createElement('div'); t.className='toast'; t.style.setProperty('--tc', color);
+    if (ticker) t.dataset.ticker = ticker;
+    t.innerHTML = `<div><b>${esc(title)}</b><span>${esc(msg)}</span></div><button type="button" aria-label="Close">×</button>`;
+    t.querySelector('button').onclick = e=>{ e.stopPropagation(); t.remove(); };
+    t.title = 'Click to dismiss';
+    t.onclick = ()=>t.remove();
+    box.appendChild(t);
+  }
+  clearTimeout(+t.dataset.ttl || 0);
+  t.dataset.ttl = setTimeout(()=>t.remove(), ALARM_TTL_MS);
   while (box.children.length > ALARM_MAX_TOASTS) box.firstElementChild.remove();   // eldste ut
   box.scrollTop = box.scrollHeight;
-  setTimeout(()=>t.remove(), ALARM_TTL_MS);
 }
 function checkAlarm(st, d, isToday, barDay, card, cur){
   const ch = d.change;
@@ -899,29 +936,28 @@ function checkAlarm(st, d, isToday, barDay, card, cur){
     badge.title = `${up?'Up':'Down'} ${nbNum(mag,1)} % ${isToday?'today':'last trading day'}`;
   }
   if (!isToday || !barDay) return;             // varsle aldri på gammel data
+  const day = isoDay(barDay);
+  // First quote of this page load for this ticker/day (any level, even below 3 %): remember which
+  // levels are already reached, but do not alert. A later NEW crossing while the page stays open alerts.
+  // ?testalarm= stays immediate so the test hook still works.
+  const seedKey = `${day}:${st.tv}`;
+  const firstThisLoad = !alarmSeeded[seedKey];
+  alarmSeeded[seedKey] = true;
   const want = mag >= 5 && alarmCfg.t5 ? 5 : mag >= 3 && alarmCfg.t3 ? 3 : 0;
   if (!want) return;
   const dir = up ? 'opp' : 'ned';
-  const log = firedLoad(); const day = log[barDay] = log[barDay] || [];
+  const seen = dayLog(day);
   const k3 = `${st.tv}:${dir}:3`, k5 = `${st.tv}:${dir}:5`;
-  // First quote this page load: remember already-crossed levels, but do not
-  // fire. Otherwise opening the page would alert for levels already reached.
-  // ?testalarm= stays immediate so the test hook still works.
-  const seedKey = `${barDay}:${st.tv}`;
-  if (!ALARM_TEST && !alarmSeeded[seedKey]) {
-    alarmSeeded[seedKey] = true;
-    if (want === 5) { if (!day.includes(k5)) day.push(k5); if (!day.includes(k3)) day.push(k3); }
-    else if (!day.includes(k3) && !day.includes(k5)) day.push(k3);
-    firedSave(log);
+  if (firstThisLoad && !ALARM_TEST) {
+    markFired(day, want === 5 ? [k5, k3] : [k3]);
     return;
   }
-  if (want === 5 ? day.includes(k5) : (day.includes(k3) || day.includes(k5))) return;
-  day.push(want===5 ? k5 : k3); if (want===5 && !day.includes(k3)) day.push(k3);   // 5 % rett på: bare 5 %-varsel, og 3 % regnes som brukt
-  firedSave(log);
+  if (want === 5 ? seen.includes(k5) : (seen.includes(k3) || seen.includes(k5))) return;
+  markFired(day, want === 5 ? [k5, k3] : [k3]);   // 5 % rett på: bare 5 %-varsel, og 3 % regnes som brukt
   const msg = `${st.name} has ${up?'risen':'fallen'} ${nbNum(mag,1)} % today (${nbNum(d.close)} ${cur})`;
   const title = `Price alert ${up?'▲':'▼'} ${want} %`;
   const color = want===5 ? (up?'#16a34a':'#dc2626') : '#f59e0b';
-  toast(title, msg, color);
+  toast(title, msg, color, st.tv);
   beep(want===5);
   if ('Notification' in window && Notification.permission === 'granted'){
     try{
