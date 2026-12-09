@@ -143,6 +143,7 @@
   .watch th:first-child,.watch td:first-child{text-align:left}
   .watch td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;color:var(--text)}
   .watch tr:last-child td{border-bottom:0}
+  .watch a.wlink{color:inherit;text-decoration:none}.watch a.wlink:hover .wnm,.watch a.wlink:focus-visible .wnm{text-decoration:underline}
   .watch .wtk{font-weight:700;margin-right:8px}
   .watch .wnm{color:var(--muted)}
   .watch .wseg{color:var(--faint);font-size:11px;margin-left:6px}
@@ -776,7 +777,7 @@ const WATCH_OSLO = [
   { name:"Nekkar",              tv:"OSL:NKR",   seg:"industrials" },
 ];
 function watchBoxHtml(){
-  const rows = WATCH_OSLO.map(w=>`<tr data-watch="${w.tv}"><td><span class="wtk">${w.tv.split(':')[1]}</span><span class="wnm">${esc(w.name)}</span><span class="wseg">${esc(w.seg)}</span></td><td data-w="price">–</td><td data-w="chg">–</td></tr>`).join('');
+  const rows = WATCH_OSLO.map(w=>`<tr data-watch="${w.tv}"><td><a class="wlink" href="https://www.tradingview.com/symbols/${w.tv.replace(':','-')}/" target="_blank" rel="noopener noreferrer" title="View ${esc(w.name)} on TradingView"><span class="wtk">${w.tv.split(':')[1]}</span><span class="wnm">${esc(w.name)}</span></a><span class="wseg">${esc(w.seg)}</span></td><td data-w="price">–</td><td data-w="chg">–</td></tr>`).join('');
   return `<div class="watch" id="watchOslo" aria-label="Følges – HUNT-lignende"><div class="wh"><h4>Følges – HUNT-lignende</h4><span class="wnote">Kun følges · ikke i porteføljen</span></div>
     <table><thead><tr><th>Aksje</th><th>Kurs (NOK)</th><th>I dag</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
