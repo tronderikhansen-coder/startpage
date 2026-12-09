@@ -67,6 +67,13 @@
   header{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;margin-bottom:32px;padding-bottom:24px;border-bottom:1px solid var(--border)}
   .greeting{font-size:15px;font-weight:500;color:var(--muted);margin:0 0 2px;letter-spacing:.01em}
   .welcome-fact{font-size:13px;font-weight:400;color:var(--faint);margin:0 0 6px;letter-spacing:.01em;max-width:38em;line-height:1.4}
+  /* Random funny quote (replaces the old place-specific facts) */
+  .quote{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;color:var(--muted);font-size:14px;max-width:44em}
+  .quote #quoteText{font-style:italic}
+  .quote-author{color:var(--faint);font-size:12.5px}
+  .quote-new{font:inherit;font-size:11.5px;font-weight:600;line-height:1;padding:4px 9px;border-radius:999px;border:1px solid var(--border-strong);
+    background:var(--surface);color:var(--muted);cursor:pointer;box-shadow:var(--shadow);white-space:nowrap}
+  .quote-new:hover,.quote-new:focus-visible{color:var(--accent);border-color:var(--accent)}
   .clock{font-size:56px;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;margin:0}
   .clock .sec{font-size:22px;font-weight:500;color:var(--faint);margin-left:6px;letter-spacing:0}
   .date{margin-top:8px;font-size:16px;color:var(--muted);font-weight:500}
@@ -534,7 +541,7 @@
   <header>
     <div>
       <p class="greeting" id="greeting">Welcome!</p>
-      <p class="welcome-fact" id="welcomeFact"></p>
+      <p class="welcome-fact quote" id="welcomeFact"><span id="quoteText"></span> <span class="quote-author" id="quoteAuthor"></span> <button type="button" class="quote-new" id="quoteShuffle" aria-label="Ny vits" title="Ny vits">🔄 ny</button></p>
       <h1 class="clock" id="clock">--:--<span class="sec">--</span></h1>
       <div class="date" id="date"></div>
     </div>
@@ -1219,333 +1226,77 @@ function renderStockWidgets(){            // temabytte: SVG-en bruker CSS-variab
 }
 
 
-/* Visitor welcome – geo-IP (session cache only), playful line about place */
+/* Visitor welcome – geo-IP gives the place name for "Logget inn fra …" (session cache only).
+   The line below it is a random funny quote from a built-in list (no external calls). */
 const GEO_CACHE_KEY = 'start-geo-v1';
-const PLACE_LINES = {
-  // Norway + cities
-  'norway|stavern': [
-    'Coastal calm, salty air, and a summer that feels longer than the calendar says.',
-    'Stavern vibes: wooden boats, soft evenings, and the North Sea humming nearby.',
-    'Home of quiet harbours — perfect weather for a strong coffee and a look at the charts.'
-  ],
-  'norway|oslo': [
-    'Fjord city energy — fjords, forests, and a capital that still feels walkable.',
-    'Oslo called: museums by day, northern light ambitions by night.',
-    'From the Opera roof to the forest edge — short distances, big horizons.'
-  ],
-  'norway|larvik': [
-    'Larvik: beech forests, Bevøya sunsets, and that Vestfold coast glow.',
-    'Where the fjord meets the town — and the coffee is always a good idea.'
-  ],
-  'norway|bergen': [
-    'Bergen weather is a personality trait — umbrella optional, attitude required.',
-    'Seven mountains, one harbour, endless excuses for another kanelbolle.'
-  ],
-  'norway|trondheim': [
-    'Trondheim: tech, history, and Nidelva reflections at golden hour.',
-    'Nidaros vibes and northern curiosity — welcome from mid-Norway.'
-  ],
-  'norway|stavanger': [
-    'Oil, fjords, and Preikestolen bragging rights — Stavanger keeps it dramatic.',
-    'West-coast grit with a side of seafood and sea spray.'
-  ],
-  'norway': [
-    'Land of fjords, brown cheese debates, and daylight that refuses to behave.',
-    'From polar nights to midnight sun — Norway does seasons with commitment.',
-    'Welcome from the land where “koselig” is a weather strategy.',
-    'Oil, salmon, and a quiet flex about how well everything just… works.',
-    'You are connecting from a country that treats nature like a national sport.'
-  ],
-  'sweden': [
-    'Fika is not a break — it is a lifestyle. Lagom amount of cool.',
-    'Forests, archipelagos, and design that somehow makes IKEA look accidental.',
-    'From ABBA to northern lights — Sweden keeps the playlist interesting.'
-  ],
-  'denmark': [
-    'Hygge levels: maximum. Bicycles: everywhere. Pastries: non-negotiable.',
-    'Flat lands, tall vibes — Denmark makes cozy look like a competitive sport.',
-    'Copenhagen cool with a side of smørrebrød diplomacy.'
-  ],
-  'finland': [
-    'Sauna logic: heat, cold plunge, repeat — and somehow that fixes everything.',
-    'Lakes, forests, and a quiet superpower called sisu.',
-    'Home of heavy metal, soft snow, and coffee that could wake a hibernating bear.'
-  ],
-  'iceland': [
-    'Fire, ice, and landscapes that look Photoshopped even when they are not.',
-    'Geysers, glaciers, and a soundtrack of wind that means business.',
-    'Small population, oversized scenery — Iceland always overdelivers.'
-  ],
-  'united kingdom': [
-    'Tea, dry humour, and weather that changes its mind mid-sentence.',
-    'From tube maps to highland mist — the UK keeps life narratively rich.',
-    'Queuing expertise: world-class. Umbrella skills: similarly elite.'
-  ],
-  'ireland': [
-    'Green hills, quick wit, and music that somehow finds you in every pub.',
-    'Forty shades of green — and at least as many good stories.',
-    'Welcome from the land where rain is basically a national mascot.'
-  ],
-  'united states': [
-    'Big skies, bigger coffee cups, and ambition measured in time zones.',
-    'From coast to coast — the land of road trips and late-night neon.',
-    'Stars, stripes, and a knack for turning almost anything into a start-up.',
-    'Welcome, visitor from the country that invented “just one more episode”.'
-  ],
-  'canada': [
-    'Maple syrup diplomacy and politeness that could power a small city.',
-    'Mountains, lakes, and winters that build character (and parkas).',
-    'Home of hockey debates and landscapes that refuse to be subtle.'
-  ],
-  'germany': [
-    'Precision, pastry, and Autobahn dreams — efficiency with personality.',
-    'Castles, cars, and a deep respect for a well-planned timetable.',
-    'From Bach to Bauhaus — Germany keeps culture and engineering in stereo.'
-  ],
-  'france': [
-    'Art, bread, and the gentle art of taking lunch seriously.',
-    'Café terraces, museum queues, and a language that makes grocery lists sound poetic.',
-    'Welcome from the land where “bon appétit” is basically a national greeting.'
-  ],
-  'spain': [
-    'Late dinners, early sunsets, and plazas that never really sleep.',
-    'Tapas logic: many small joys beat one big rush.',
-    'Siesta optional, passion mandatory.'
-  ],
-  'portugal': [
-    'Azulejos, Atlantic light, and pastel de nata that ruin other desserts for you.',
-    'Fado in the air, surf on the coast, and cities that glow at golden hour.',
-    'Small country, huge hospitality — and coffee that means business.'
-  ],
-  'italy': [
-    'Pasta diplomacy and espresso that doubles as a personality test.',
-    'Art in the streets, history under every cobblestone, gelato in every plan.',
-    'Welcome from the land where “just a quick coffee” is never quick — or small.'
-  ],
-  'netherlands': [
-    'Bikes outnumber excuses, canals outnumber traffic jams (almost).',
-    'Tulips, tech, and a talent for making flat land look interesting.',
-    'Direct talk, excellent cheese, and windmills that still steal the show.'
-  ],
-  'belgium': [
-    'Chocolate, chips, and comics — a cultural trifecta worth celebrating.',
-    'Where “beer culture” is a serious academic field.',
-    'Small country, dense deliciousness.'
-  ],
-  'switzerland': [
-    'Mountains that look like screensavers and trains that arrive on principle.',
-    'Chocolate, precision, and alpine air that feels like a premium subscription.',
-    'Four languages, one shared love of punctual peaks.'
-  ],
-  'austria': [
-    'Waltzes, alpine trails, and coffee houses that treat time as optional.',
-    'From Mozart to mountains — Austria keeps the drama elegant.',
-    'Welcome from the land of schnitzel diplomacy and postcard valleys.'
-  ],
-  'poland': [
-    'Resilient history, vibrant cities, and pierogi that win arguments.',
-    'From Baltic breeze to mountain trails — Poland spans moods beautifully.',
-    'Solid coffee, solid hospitality, and a knack for reinventing city centres.'
-  ],
-  'czech republic': [
-    'Castle skylines, beer that could be a national monument, and old-town charm on demand.',
-    'Prague roofs and Bohemian forests — fairy-tale with Wi‑Fi.',
-    'Where history and nightlife share the same cobblestones.'
-  ],
-  'greece': [
-    'Islands, olive light, and sunsets that feel personally commissioned.',
-    'Ancient stones, modern mezze, and the Aegean as a lifestyle.',
-    'Welcome from the cradle of democracy — and excellent tomatoes.'
-  ],
-  'turkey': [
-    'Where continents shake hands over tea glasses that never stay empty.',
-    'Bazaars, bosporus breezes, and breakfast spreads that mean business.',
-    'History stacked in layers — and baklava that ends debates.'
-  ],
-  'thailand': [
-    'Street food that rewires your taste buds and smiles that travel well.',
-    'Temples, tuk-tuks, and tropical evenings with a side of lime and chili.',
-    'Land of smiles — and pad thai that ruins takeaway forever.'
-  ],
-  'japan': [
-    'Precision meets poetry: trains, temples, and vending machines with opinions.',
-    'Cherry blossoms, neon canyons, and hospitality refined to an art.',
-    'Where even a convenience store feels like a masterclass.'
-  ],
-  'south korea': [
-    'K-everything energy, late-night food culture, and cities that never fully sleep.',
-    'From hanok calm to neon rush — Seoul range in one country.',
-    'Tech-forward, kimchi-powered, and endlessly scrollable.'
-  ],
-  'china': [
-    'Ancient rhythms and futuristic skylines sharing the same skyline photo.',
-    'Dumplings, dynasties, and megacities that redefine “busy”.',
-    'Welcome from a civilisation that invented both paper and next-level high-speed rail.'
-  ],
-  'india': [
-    'Colour, spice, and festivals that can outshine the calendar.',
-    'From Himalayan hush to coastal monsoon — India is many worlds at once.',
-    'Chai breaks, cricket debates, and hospitality that feels like a second home.'
-  ],
-  'australia': [
-    'Sunburnt country energy: beaches, barbecues, and wildlife with main-character vibes.',
-    'Wide skies, good coffee, and a talent for making “no worries” an operating system.',
-    'From reef to outback — distance is just part of the plot.'
-  ],
-  'new zealand': [
-    'Middle-earth views without the CGI budget — pure landscape flex.',
-    'Kiwi calm, alpine drama, and hobbit-adjacent hills that steal hearts.',
-    'Where adventure sports and sheep photography coexist peacefully.'
-  ],
-  'brazil': [
-    'Carnival spirit, football poetry, and beaches that redefine “weekend”.',
-    'Amazon scale meets city rhythm — Brazil does not do small.',
-    'Welcome from the land of caipirinhas and cosmic football debates.'
-  ],
-  'argentina': [
-    'Tango intensity, steak diplomacy, and cities that feel cinematic after dark.',
-    'Patagonia drama and Buenos Aires swagger in one passport stamp.',
-    'Mate in hand, opinions ready — Argentina keeps conversations lively.'
-  ],
-  'mexico': [
-    'Colour, craft, and cuisine that made the world rethink tacos forever.',
-    'Ancient pyramids, modern murals, and mariachi energy on standby.',
-    'Welcome from the land where every meal can become a celebration.'
-  ],
-  'south africa': [
-    'Rainbow Nation energy: mountains, oceans, and stories with deep roots.',
-    'Safari sunrises and city skylines sharing the same continent vibe.',
-    'From Cape Town drama to Highveld light — South Africa does contrast well.'
-  ],
-  'egypt': [
-    'Pyramids that still win the skyline contest after millennia.',
-    'Nile rhythm, desert gold, and history measured in dynasties.',
-    'Welcome from where “ancient” is just Tuesday.'
-  ],
-  'united arab emirates': [
-    'Desert meet megacity — ambition built in glass and gold light.',
-    'From dunes to downtown in one skyline glance.',
-    'Hospitality dialed up, temperatures likewise.'
-  ],
-  'singapore': [
-    'Garden city precision: clean streets, bold skyline, hawker-centre heaven.',
-    'Four languages, endless food courts, and efficiency as a love language.',
-    'Small island, outsized future — and chili crab calling your name.'
-  ],
-  'israel': [
-    'Ancient stones and start-up speed sharing the same time zone.',
-    'Hummus diplomacy and Mediterranean light that flatters every photo.',
-    'History dense enough to need footnotes — and beaches for the epilogue.'
-  ],
-  'russia': [
-    'Vast horizons, deep winters, and literature that goes the distance.',
-    'Onion domes, ballet legacy, and tea that means a long conversation.',
-    'From Baltic breeze to Pacific edge — scale is the point.'
-  ],
-  'ukraine': [
-    'Sunflower fields, resilient spirit, and cities full of art and grit.',
-    'Welcome from a land of borscht debates and unbreakable hospitality.',
-    'History in motion — and courage that needs no translation.'
-  ],
-  'romania': [
-    'Carpathian drama, castle lore, and cities reinventing themselves with style.',
-    'From Black Sea evenings to mountain trails — Romania keeps options open.',
-    'Welcome from the land where legends and Wi‑Fi coexist nicely.'
-  ],
-  'hungary': [
-    'Thermal baths, paprika confidence, and Danube views that linger.',
-    'Budapest by night is basically a postcard with tram lines.',
-    'Ruin pubs, grand avenues, and cakes that deserve their own museum.'
-  ],
-  'croatia': [
-    'Adriatic blues, stone towns, and Game-of-Thrones tourism done tastefully-ish.',
-    'Islands like pearls — and seafood that needs no hard sell.',
-    'Welcome from a coastline that makes calendars jealous.'
-  ],
-  'philippines': [
-    'Seven thousand islands of beach logic and warm welcomes.',
-    'Mango season energy and jeepney colours that refuse to whisper.',
-    'From rice terraces to reef life — the Philippines does variety well.'
-  ],
-  'indonesia': [
-    'Volcanoes, temples, and islands that redefine “weekend getaway”.',
-    'From Bali sunsets to Jakarta hustle — Indonesia spans tempos.',
-    'Spice route heritage with modern skyline ambition.'
-  ],
-  'vietnam': [
-    'Pho mornings, scooter symphonies, and lantern-lit evenings.',
-    'From Ha Long drama to Mekong calm — Vietnam paints in contrasts.',
-    'Coffee with condensed milk and hospitality without hesitation.'
-  ],
-  'malaysia': [
-    'Rainforest meets megacity, with food courts that could unify nations.',
-    'Twin towers flex and street food that wins quietly then completely.',
-    'Multicultural by default — and delicious because of it.'
-  ],
-  'saudi arabia': [
-    'Desert vastness meeting Vision-speed cities — a country in fast-forward.',
-    'Hospitality traditions with futuristic skylines on the horizon.',
-    'Welcome from a land rewriting its skyline while keeping the coffee strong.'
-  ],
-  'chile': [
-    'Skinny country, huge range — desert to glaciers in one long map.',
-    'Andes drama and Pacific patience sharing a border.',
-    'Wine valleys and star-filled skies that astronomers brag about.'
-  ],
-  'colombia': [
-    'Coffee that fuels mornings and rhythms that fuel nights.',
-    'From Caribbean colour to Andean cool — Colombia switches climates like outfits.',
-    'Welcome from a country where “buena vibra” is infrastructure.'
-  ],
-};
-const GENERIC_LINES = [
-  city => `Somewhere called ${city} just got a little more interesting — thanks for dropping by.`,
-  city => `${city} on the map, curiosity in the tab — welcome aboard.`,
-  (city, country) => `Greetings from the wider web to ${city}, ${country}. Nice neighbourhood.`,
-  (city, country) => `${country} represent! ${city} visitors get bonus style points today.`,
-  (city) => `Plot twist: a visitor from ${city} just made this start page cooler.`,
-  (city, country) => `If ${city} had a welcome mat, it would say hello in ${country} — so consider this that.`,
+const QUOTES = [
+  {q:'Jeg er ikke lat. Jeg er i energisparemodus.'},
+  {q:'Jeg har ikke utsatt noe i dag. Jeg har bare prioritert morgendagen.'},
+  {q:'Kaffe: fordi det er for tidlig for vin.'},
+  {q:'Jeg sa til legen at jeg hadde brukket beinet to steder. Han sa jeg måtte slutte å gå dit.'},
+  {q:'Jeg prøvde å være normal én gang. Det var den kjedeligste dagen i livet mitt.'},
+  {q:'Trening? Jeg løper bare når bussen går uten meg.'},
+  {q:'Planen for i dag: stå opp, være fantastisk, legge meg. Jeg fullførte to av tre.'},
+  {q:'Jeg er ikke rotete. Jeg har bare et avansert arkivsystem.'},
+  {q:'Livet er kort. Smil mens du fortsatt har tenner.'},
+  {q:'Hvis ting går galt, ikke få panikk. Få kaffe.'},
+  {q:'Jeg elsker lange turer i skogen. Spesielt de som går rett til sofaen.'},
+  {q:'Mandager burde være valgfrie.'},
+  {q:'Jeg har bestemt meg for å ta livet med ro. Hittil har jeg kommet halvveis.'},
+  {q:'Jeg er ikke gammel. Jeg er en klassiker.'},
+  {q:'En god latter er den beste medisinen. Bortsett fra sjokolade. Sjokolade er også bra.'},
+  {q:'Jeg skulle ønske jeg var så tynn som da jeg var liten. Da var jeg fire år.'},
+  {q:'Hukommelsen min er som en sil. Det jeg husker, renner rett gjennom.'},
+  {q:'Ikke stol på trappa – den legger alltid opp til noe.'},
+  {q:'Jeg har et åpent sinn. Så åpent at hjernen faller ut.'},
+  {q:'Kalorier på fredag teller ikke. Det er helg.'},
+  {q:'Jeg trenger ikke terapi. Jeg trenger ferie, kaffe og en lur.'},
+  {q:'Hvis du ikke klarer å overbevise dem, så forvirre dem.'},
+  {q:'Bak hver suksessfull mann står en kvinne. Og bak henne står kona hans.'},
+  {q:'Sofaen og jeg har et veldig stabilt forhold.'},
+  {q:'Jeg er ikke lat. Jeg er bare pålitelig i ro.'},
+  {q:'Det eneste jeg gjør tidlig om morgenen, er å angre på at jeg er våken.'},
+  {q:'Voksne er bare barn som har lært seg å late som.'},
+  {q:'Jeg har sluttet å prokrastinere. I morgen.'},
+  {q:'Regn er bare gratis dusj. Med klær.'},
+  {q:'Middagen er det beste måltidet. Rett før kveldsmaten.'},
+  {q:'Jeg kan motstå alt, bortsett fra fristelser.', a:'Oscar Wilde'},
+  {q:'Vær deg selv. Alle andre er allerede tatt.', a:'Oscar Wilde'},
+  {q:'Man blir ikke gammel av å leve lenge, men av å slutte å le.', a:'ukjent'},
+  {q:'Det er ingen skam å snu. Men det er lov å snu med stil.'},
+  {q:'En venn er en som vet alt om deg og fortsatt liker deg.'},
+  {q:'Jeg har ikke dårlig hukommelse. Jeg har bare plass til det viktige: hvor sjokoladen er.'},
+  {q:'Alle som sier at penger ikke gir lykke, har aldri kjøpt is.'},
+  {q:'Jeg smiler fordi jeg ikke vet hva som skjer.'},
+  {q:'Hvis livet gir deg sitroner, lag lemonade. Eller kast dem på livet.'},
+  {q:'Jeg er ikke kort. Jeg er kompakt og effektiv.'},
+  {q:'Outside of a dog, a book is man’s best friend. Inside of a dog it’s too dark to read.', a:'Groucho Marx'},
+  {q:'I am not arguing, I’m just explaining why I’m right.'},
+  {q:'I’m on a seafood diet. I see food, and I eat it.'},
+  {q:'I used to think I was indecisive, but now I’m not so sure.'},
+  {q:'Common sense is like deodorant. The people who need it most never use it.'},
+  {q:'A day without sunshine is like, you know, night.', a:'Steve Martin'},
+  {q:'I intend to live forever. So far, so good.', a:'Steven Wright'},
+  {q:'My fake plants died because I did not pretend to water them.', a:'Mitch Hedberg'},
+  {q:'The elevator to success is out of order. You’ll have to use the stairs… one step at a time.', a:'Joe Girard'},
 ];
-
-function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
-function norm(s){ return (s||'').toString().trim().toLowerCase(); }
-function funLine(city, country){
-  const c = norm(city), co = norm(country);
-  const keys = [];
-  if (c && co) keys.push(`${co}|${c}`);
-  if (co) keys.push(co);
-  // country name aliases
-  const aliases = {
-    'united states of america':'united states', 'usa':'united states', 'us':'united states',
-    'uk':'united kingdom', 'great britain':'united kingdom', 'england':'united kingdom',
-    'norge':'norway', 'sverige':'sweden', 'danmark':'denmark', 'deutschland':'germany',
-    'republic of korea':'south korea', 'korea, republic of':'south korea',
-    'russian federation':'russia', 'czechia':'czech republic',
-  };
-  const co2 = aliases[co] || co;
-  if (co2 !== co){ if (c) keys.push(`${co2}|${c}`); keys.push(co2); }
-  for (const k of keys){
-    if (PLACE_LINES[k] && PLACE_LINES[k].length) return pick(PLACE_LINES[k]);
-  }
-  const g = pick(GENERIC_LINES);
-  return g(city || 'your city', country || 'your country');
+let lastQuote = -1;
+function showQuote(avoidRepeat){
+  const el = document.getElementById('quoteText');
+  const by = document.getElementById('quoteAuthor');
+  if (!el || !QUOTES.length) return;
+  let i = Math.floor(Math.random()*QUOTES.length);
+  if ((avoidRepeat || QUOTES.length > 1) && i === lastQuote) i = (i + 1 + Math.floor(Math.random()*(QUOTES.length-1))) % QUOTES.length;
+  lastQuote = i;
+  const item = QUOTES[i];
+  el.textContent = `«${item.q}»`;
+  if (by) by.textContent = item.a && item.a !== 'ukjent' ? `– ${item.a}` : '';
 }
 function showWelcome(city, country){
   const g = document.getElementById('greeting');
-  const f = document.getElementById('welcomeFact');
   if (!g) return;
-  if (city && country){
-    g.textContent = `Welcome, visitor from ${city}, ${country}!`;
-    if (f) f.textContent = funLine(city, country);
-  } else {
-    g.textContent = 'Welcome!';
-    if (f) f.textContent = pick([
-      'Glad you are here — make yourself at home.',
-      'A friendly hello from this little start page.',
-      'Coffee optional. Curiosity recommended.',
-      'Wherever you are, you found a good tab.'
-    ]);
-  }
+  const place = [city, country].filter(Boolean).join(', ');
+  g.textContent = place ? `Logget inn fra ${place}` : 'Welcome!';
 }
 async function fetchGeo(){
   try{
@@ -1580,6 +1331,8 @@ async function initWelcome(){
   else showWelcome(null, null);
 }
 initWelcome();
+showQuote(false);
+document.getElementById('quoteShuffle').addEventListener('click', ()=>showQuote(true));
 
 /* Clock, date, greeting */
 const fmtTime = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Oslo'});
