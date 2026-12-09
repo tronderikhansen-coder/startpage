@@ -267,6 +267,16 @@
     .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
     .side{position:sticky;top:20px}
   }
+  /* Wide screens (from 1600 px): use more of the width — ~96vw, capped at 2400 px.
+     Laptops up to 1599 px keep the previous 1500 px cap. The SpaceX/launch column widens a little. */
+  @media (min-width:1600px){
+    .wrap{max-width:min(96vw,2400px)}
+    .layout{grid-template-columns:minmax(0,1fr) clamp(340px,18vw,440px)}
+  }
+  /* Wide screens: let the USA stock row fit all six cards (incl. ANT) on one line when there is room. */
+  @media (min-width:1800px){
+    .stocks.usa{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  }
   .sx{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow);padding:18px 18px 14px;overflow:hidden}
   .sx::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(260px 200px at 100% 100%,rgba(249,115,22,.10),transparent 70%),radial-gradient(240px 180px at 0 0,var(--glow1),transparent 70%)}
   .sx > *{position:relative}
