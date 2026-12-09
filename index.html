@@ -140,10 +140,17 @@
   .watch .wnote{font-size:11.5px;color:var(--faint)}
   .watch table{width:100%;border-collapse:collapse;font-size:13px}
   .watch th{font-size:11px;font-weight:600;color:var(--faint);text-align:right;padding:4px 6px;border-bottom:1px solid var(--border)}
-  .watch th:first-child,.watch td:first-child{text-align:left}
+  .watch th:nth-child(-n+2),.watch td:nth-child(-n+2){text-align:left}
   .watch td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;color:var(--text)}
   .watch tr:last-child td{border-bottom:0}
   .watch a.wlink{color:inherit;text-decoration:none}.watch a.wlink:hover .wnm,.watch a.wlink:focus-visible .wnm{text-decoration:underline}
+  .watch .wdate{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:auto}
+  .watch .wdate:empty{display:none}
+  .watch .wrank{display:inline-block;min-width:26px;padding:1px 6px;border-radius:999px;font-size:11.5px;font-weight:700;text-align:center;color:var(--text);background:var(--surface-hover);border:1px solid var(--border)}
+  .watch td.wc-rank,.watch th.wc-rank{text-align:left;width:1%;padding-right:2px}
+  .watch td.wc-score,.watch th.wc-score{font-weight:700}
+  .watch .wwhy{display:block;color:var(--faint);font-size:11.5px;line-height:1.3;margin-top:1px;font-variant-numeric:normal}
+  @media(max-width:480px){.watch .wwhy{display:none}}
   .watch .wtk{font-weight:700;margin-right:8px}
   .watch .wnm{color:var(--muted)}
   .watch .wseg{color:var(--faint);font-size:11px;margin-left:6px}
@@ -769,26 +776,75 @@ const STOCK_GROUPS = [
   ]},
 ];
 const STOCKS = STOCK_GROUPS.flatMap(g => g.stocks.map(st => ({...st, tz:g.tz})));
-/* Watch-only list (separate from STOCKS, so no charts and no price alerts) */
-const WATCH_OSLO = [
-  { name:"Okeanis Eco Tankers", tv:"OSL:OET",   seg:"tanker/VLCC" },
-  { name:"CMB.Tech",            tv:"OSL:CMBTO", seg:"tanker/dry bulk" },
-  { name:"DOF Group",           tv:"OSL:DOFG",  seg:"offshore/subsea" },
-  { name:"Nekkar",              tv:"OSL:NKR",   seg:"industrials" },
-];
+/* Watch-only ranked list «Følges – HUNT-lignende» (separate from STOCKS, so no charts and no price alerts).
+   Data: /watchlist.json (/var/www/startpage/watchlist.json, written by `sudo watchlist-set`). The list below is only a
+   fallback if that file cannot be loaded. */
+const WATCH_FALLBACK = {"ranking_date":"2026-12-09","stocks":[
+  {rank:1, ticker:"OET",   exchange:"OSL", name:"Okeanis Eco Tankers", score:8,   reason:"Inntjening og utbytte, samme tankrate-tema som HUNT"},
+  {rank:2, ticker:"DOFG",  exchange:"OSL", name:"DOF Group",           score:7.5, reason:"Rekordstor ordrebok og kjøp fra storaksjonærer"},
+  {rank:3, ticker:"CMBTO", exchange:"OSL", name:"CMB.Tech",            score:7,   reason:"Kursmålene er hevet, men aksjen er stor og treg"},
+  {rank:4, ticker:"NKR",   exchange:"OSL", name:"Nekkar",              score:6.5, reason:"Rekordkontrakt, men lite omsatt"},
+]};
+let WATCH_DOC = WATCH_FALLBACK, WATCH_JSON_TXT = '';
+const watchTv = w => `${String(w.exchange||'').toUpperCase()}:${String(w.ticker||'').toUpperCase()}`;
+function watchNormalize(doc){
+  const arr = Array.isArray(doc) ? doc : (doc && Array.isArray(doc.stocks) ? doc.stocks : null);
+  if (!arr) return null;
+  const stocks = arr.filter(w=>w && w.ticker && w.exchange).map((w,i)=>({ ...w, rank: Number.isFinite(+w.rank) ? +w.rank : i+1 }))
+    .sort((x,y)=>x.rank-y.rank);
+  if (!stocks.length) return null;
+  return { ranking_date: Array.isArray(doc) ? '' : (doc.ranking_date || ''), stocks };
+}
+function watchDateLabel(d){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d||''));
+  return m ? `Rangering ${+m[3]}.${+m[2]}` : '';
+}
+function watchScore(v){
+  if (v==null || v==='' || !isFinite(+v)) return '–';
+  return `${Number(v).toLocaleString('nb-NO',{maximumFractionDigits:1})}/10`;
+}
+function watchRowsHtml(stocks){
+  return stocks.map(w=>{
+    const tv = watchTv(w), tk = String(w.ticker).toUpperCase(), why = w.reason ? String(w.reason) : '';
+    return `<tr class="wr" data-watch="${esc(tv)}"${why?` title="${esc(why)}"`:''}><td class="wc-rank"><span class="wrank">#${esc(String(w.rank))}</span></td>`
+      + `<td class="wc-name"><a class="wlink" href="https://www.tradingview.com/symbols/${esc(tv.replace(':','-'))}/" target="_blank" rel="noopener noreferrer" title="View ${esc(w.name||tk)} on TradingView"><span class="wtk">${esc(tk)}</span><span class="wnm">${esc(w.name||tk)}</span></a>`
+      + (why?`<span class="wwhy">${esc(why)}</span>`:'') + `</td>`
+      + `<td class="wc-score" data-label="Score">${esc(watchScore(w.score))}</td><td data-w="price">–</td><td data-w="chg">–</td></tr>`;
+  }).join('');
+}
 function watchBoxHtml(){
-  const rows = WATCH_OSLO.map(w=>`<tr data-watch="${w.tv}"><td><a class="wlink" href="https://www.tradingview.com/symbols/${w.tv.replace(':','-')}/" target="_blank" rel="noopener noreferrer" title="View ${esc(w.name)} on TradingView"><span class="wtk">${w.tv.split(':')[1]}</span><span class="wnm">${esc(w.name)}</span></a><span class="wseg">${esc(w.seg)}</span></td><td data-w="price">–</td><td data-w="chg">–</td></tr>`).join('');
-  return `<div class="watch" id="watchOslo" aria-label="Følges – HUNT-lignende"><div class="wh"><h4>Følges – HUNT-lignende</h4><span class="wnote">Kun følges · ikke i porteføljen</span></div>
-    <table><thead><tr><th>Aksje</th><th>Kurs (NOK)</th><th>I dag</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="watch" id="watchOslo" aria-label="Følges – HUNT-lignende"><div class="wh"><h4>Følges – HUNT-lignende</h4><span class="wdate" id="watchDate"></span><span class="wnote">Kun følges · ikke i porteføljen</span></div>
+    <table><thead><tr><th class="wc-rank">#</th><th>Aksje</th><th class="wc-score">Score</th><th>Kurs (NOK)</th><th>I dag</th></tr></thead><tbody id="watchBody"></tbody></table></div>`;
+}
+function renderWatchBox(){
+  const tb = document.getElementById('watchBody'); if (!tb) return;
+  tb.innerHTML = watchRowsHtml(WATCH_DOC.stocks);
+  const d = document.getElementById('watchDate'); if (d) d.textContent = watchDateLabel(WATCH_DOC.ranking_date);
+}
+async function loadWatchList(){
+  try{
+    const r = await fetch('/watchlist.json', { cache:'no-store' });
+    if (!r.ok) return false;
+    const txt = await r.text();
+    if (txt === WATCH_JSON_TXT) return false;
+    const doc = watchNormalize(JSON.parse(txt));
+    if (!doc) return false;
+    WATCH_DOC = doc; WATCH_JSON_TXT = txt;
+    return true;
+  }catch(e){ return false; }
 }
 async function loadWatchOslo(){
+  if (!document.getElementById('watchBody')) return;
+  if (!document.getElementById('watchBody').children.length) renderWatchBox();
+  if (await loadWatchList()) renderWatchBox();
+  const tickers = WATCH_DOC.stocks.map(watchTv);
   try{
     const r = await fetch('https://scanner.tradingview.com/global/scan', { method:'POST', headers:{'Content-Type':'text/plain'},
-      body: JSON.stringify({ symbols:{ tickers: WATCH_OSLO.map(w=>w.tv) }, columns:["close","change","currency"] }) });
+      body: JSON.stringify({ symbols:{ tickers }, columns:["close","change","currency"] }) });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     for (const row of j.data || []){
-      const tr = document.querySelector(`#watchOslo tr[data-watch="${row.s}"]`); if (!tr) continue;
+      const tr = [...document.querySelectorAll('#watchOslo tr[data-watch]')].find(t=>t.dataset.watch===row.s); if (!tr) continue;
       const [close, chg] = row.d;
       tr.querySelector('[data-w="price"]').textContent = close==null||!isFinite(close) ? '–' : Number(close).toLocaleString('nb-NO',{minimumFractionDigits:2,maximumFractionDigits:2});
       const c = tr.querySelector('[data-w="chg"]');
