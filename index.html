@@ -71,9 +71,6 @@
   .quote{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;color:var(--muted);font-size:14px;max-width:44em}
   .quote #quoteText{font-style:italic}
   .quote-author{color:var(--faint);font-size:12.5px}
-  .quote-new{font:inherit;font-size:11.5px;font-weight:600;line-height:1;padding:4px 9px;border-radius:999px;border:1px solid var(--border-strong);
-    background:var(--surface);color:var(--muted);cursor:pointer;box-shadow:var(--shadow);white-space:nowrap}
-  .quote-new:hover,.quote-new:focus-visible{color:var(--accent);border-color:var(--accent)}
   .clock{font-size:56px;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;margin:0}
   .clock .sec{font-size:22px;font-weight:500;color:var(--faint);margin-left:6px;letter-spacing:0}
   .date{margin-top:8px;font-size:16px;color:var(--muted);font-weight:500}
@@ -541,7 +538,7 @@
   <header>
     <div>
       <p class="greeting" id="greeting">Welcome!</p>
-      <p class="welcome-fact quote" id="welcomeFact"><span id="quoteText"></span> <span class="quote-author" id="quoteAuthor"></span> <button type="button" class="quote-new" id="quoteShuffle" aria-label="Ny vits" title="Ny vits">🔄 ny</button></p>
+      <p class="welcome-fact quote" id="welcomeFact"><span id="quoteText"></span> <span class="quote-author" id="quoteAuthor"></span></p>
       <h1 class="clock" id="clock">--:--<span class="sec">--</span></h1>
       <div class="date" id="date"></div>
     </div>
@@ -1280,18 +1277,38 @@ const QUOTES = [
   {q:'My fake plants died because I did not pretend to water them.', a:'Mitch Hedberg'},
   {q:'The elevator to success is out of order. You’ll have to use the stairs… one step at a time.', a:'Joe Girard'},
 ];
-let lastQuote = -1;
-function showQuote(avoidRepeat){
+// Quote line: one dad joke from icanhazdadjoke.com per page load (plain GET, no data sent).
+// If it fails or takes more than ~3 s, a random quote from the built-in QUOTES list is shown instead.
+const JOKE_URL = 'https://icanhazdadjoke.com/';
+const JOKE_TIMEOUT_MS = 3000;
+function setQuoteLine(text, author){
   const el = document.getElementById('quoteText');
   const by = document.getElementById('quoteAuthor');
-  if (!el || !QUOTES.length) return;
-  let i = Math.floor(Math.random()*QUOTES.length);
-  if ((avoidRepeat || QUOTES.length > 1) && i === lastQuote) i = (i + 1 + Math.floor(Math.random()*(QUOTES.length-1))) % QUOTES.length;
-  lastQuote = i;
-  const item = QUOTES[i];
-  el.textContent = `«${item.q}»`;
-  if (by) by.textContent = item.a && item.a !== 'ukjent' ? `– ${item.a}` : '';
+  if (el) el.textContent = text;
+  if (by) by.textContent = author || '';
 }
+function showFallbackQuote(){
+  if (!QUOTES.length) return setQuoteLine('', '');
+  const item = QUOTES[Math.floor(Math.random()*QUOTES.length)];
+  setQuoteLine(`«${item.q}»`, item.a && item.a !== 'ukjent' ? `– ${item.a}` : '');
+}
+async function loadJoke(){
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=>ctrl.abort(), JOKE_TIMEOUT_MS);
+  try{
+    const r = await fetch(JOKE_URL, { headers:{ 'Accept':'application/json' }, signal: ctrl.signal, credentials:'omit', referrerPolicy:'no-referrer', cache:'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    const joke = typeof j.joke === 'string' ? j.joke.trim() : '';
+    if (!joke) throw new Error('empty');
+    setQuoteLine(joke, '');
+  }catch(e){
+    showFallbackQuote();
+  }finally{
+    clearTimeout(timer);
+  }
+}
+loadJoke();
 function showWelcome(city, country){
   const g = document.getElementById('greeting');
   if (!g) return;
@@ -1331,8 +1348,6 @@ async function initWelcome(){
   else showWelcome(null, null);
 }
 initWelcome();
-showQuote(false);
-document.getElementById('quoteShuffle').addEventListener('click', ()=>showQuote(true));
 
 /* Clock, date, greeting */
 const fmtTime = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Oslo'});
